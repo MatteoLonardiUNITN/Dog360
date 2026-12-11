@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <!-- MapLibre GL JS (gratuito, nessuna API key richiesta) -->
+  <!-- MapLibre GL JS -->
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 
@@ -45,16 +45,12 @@
       bottom: 118px !important;
     }
 
-    /* ===== Marker dei cani: ancorati alla mappa tramite map.project() ===== */
+    /* ===== Marker dei cani (maplibregl.Marker nativo) ===== */
     .marker-container {
-      position: absolute;
-      top: 0;
-      left: 0;
       width: 56px;
       height: 56px;
-      pointer-events: none;
-      will-change: transform;
-      /* Il transform viene impostato via JS ad ogni evento 'move' della mappa */
+      position: relative;
+      cursor: pointer;
     }
 
     .marker-avatar {
@@ -66,13 +62,11 @@
       background: #ffffff;
       box-shadow: 0 4px 14px rgba(15, 23, 42, 0.28);
       display: block;
-      pointer-events: auto;
-      cursor: pointer;
       transition: transform 0.12s ease;
       box-sizing: border-box;
     }
 
-    .marker-avatar:active {
+    .marker-container:active .marker-avatar {
       transform: scale(0.92);
     }
 
@@ -88,7 +82,6 @@
       box-sizing: border-box;
       display: none;
       z-index: 2;
-      pointer-events: none;
     }
 
     .marker-container.moving .marker-dot {
@@ -112,7 +105,7 @@
       box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25);
     }
 
-    /* Header minimal senza pulsanti */
+    /* Header minimal */
     .top-bar {
       position: fixed;
       top: 14px;
@@ -160,7 +153,7 @@
       100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
     }
 
-    /* Barra inferiore stile Life360 */
+    /* Barra inferiore */
     .bottom-dock {
       position: fixed;
       bottom: 16px;
@@ -254,7 +247,7 @@
       color: #1e293b;
     }
 
-    /* Scheda info cane selezionato */
+    /* Scheda info cane */
     .dog-card {
       position: fixed;
       bottom: 132px;
@@ -408,7 +401,7 @@
   </div>
 
   <script>
-    // 1. Elenco dei 7 cani e rispettive immagini nella cartella /dogs
+    // 1. Cani
     const DOGS = [
       { id: 'pippi',    name: 'Pippi',    img: 'dogs/pippi.png',    color: '#ef4444' },
       { id: 'cameo',    name: 'Cameo',    img: 'dogs/cameo.png',    color: '#f59e0b' },
@@ -419,17 +412,17 @@
       { id: 'seina',    name: 'Seina',    img: 'dogs/seina.png',    color: '#6366f1' }
     ];
 
-    // 2. Coordinate fissate a Verona (Strada del Casalino 17 e Via Giovanni Caboto 6 più probabili)
+    // 2. Coordinate corrette dei luoghi a Verona
     const LOCATIONS = [
-      { name: "Strada del Casalino 17",            lat: 45.4565, lng: 11.0025, dayWeight: 30, nightWeight: 47, isHome: true },
-      { name: "Via Giovanni Caboto 6",             lat: 45.4396, lng: 10.9615, dayWeight: 30, nightWeight: 47, isHome: true },
-      { name: "Arena di Verona (Piazza Bra)",      lat: 45.4384, lng: 10.9916, dayWeight: 7,  nightWeight: 1,  isHome: false },
-      { name: "Piazza delle Erbe",                 lat: 45.4430, lng: 10.9972, dayWeight: 7,  nightWeight: 1,  isHome: false },
-      { name: "Castelvecchio & Ponte Scaligero",   lat: 45.4398, lng: 10.9877, dayWeight: 6,  nightWeight: 1,  isHome: false },
-      { name: "Ponte Pietra & Lungadige",          lat: 45.4475, lng: 11.0002, dayWeight: 6,  nightWeight: 1,  isHome: false },
-      { name: "Basilica di San Zeno",              lat: 45.4426, lng: 10.9790, dayWeight: 5,  nightWeight: 1,  isHome: false },
-      { name: "Giardino Giusti",                   lat: 45.4438, lng: 11.0076, dayWeight: 4,  nightWeight: 1,  isHome: false },
-      { name: "Piazza dei Signori",                lat: 45.4436, lng: 10.9981, dayWeight: 5,  nightWeight: 0,  isHome: false }
+      { name: "Strada del Casalino 17",            lat: 45.466965, lng: 10.981575, dayWeight: 30, nightWeight: 47, isHome: true },
+      { name: "Via Giovanni Caboto 6",             lat: 45.434200, lng: 10.997800, dayWeight: 30, nightWeight: 47, isHome: true },
+      { name: "Arena di Verona (Piazza Bra)",      lat: 45.438890, lng: 10.994170, dayWeight: 7,  nightWeight: 1,  isHome: false },
+      { name: "Piazza delle Erbe",                 lat: 45.443050, lng: 10.997220, dayWeight: 7,  nightWeight: 1,  isHome: false },
+      { name: "Castelvecchio & Ponte Scaligero",   lat: 45.439700, lng: 10.987700, dayWeight: 6,  nightWeight: 1,  isHome: false },
+      { name: "Ponte Pietra & Lungadige",          lat: 45.447760, lng: 10.999960, dayWeight: 6,  nightWeight: 1,  isHome: false },
+      { name: "Basilica di San Zeno",              lat: 45.442570, lng: 10.979230, dayWeight: 5,  nightWeight: 1,  isHome: false },
+      { name: "Giardino Giusti",                   lat: 45.443690, lng: 11.007320, dayWeight: 4,  nightWeight: 1,  isHome: false },
+      { name: "Piazza dei Signori",                lat: 45.443460, lng: 10.998070, dayWeight: 5,  nightWeight: 0,  isHome: false }
     ];
 
     const DAY_ACTIVITIES = [
@@ -461,7 +454,7 @@
 
     let map;
     let dogStates = {};
-    let markers = {};  // Ora contiene direttamente i DIV ancorati alla mappa
+    let markers = {};      // maplibregl.Marker objects
     let selectedDogId = null;
 
     function isNightNow() {
@@ -485,16 +478,7 @@
       return coord + (Math.random() - 0.5) * spread;
     }
 
-    // Proietta una coordinata geografica in pixel sullo schermo e posiziona
-    // il DIV del cane in quel punto esatto. Viene richiamato su ogni evento
-    // 'move' (zoom, pan, resize) così il marker resta agganciato alla mappa.
-    function positionMarker(el, lng, lat) {
-      if (!el || !map) return;
-      const point = map.project([lng, lat]);
-      el.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;
-    }
-
-    // Crea il marker HTML e lo appende al canvas container della mappa
+    // Crea un maplibregl.Marker nativo: gestisce automaticamente zoom/pan/rotazione
     function createDogMarker(dog, state) {
       const el = document.createElement('div');
       el.className = 'marker-container';
@@ -524,14 +508,12 @@
 
       el.classList.toggle('moving', state.isMoving);
 
-      // Appende al canvas container della mappa: è il modo ufficiale
-      // usato internamente anche da maplibregl.Marker
-      map.getCanvasContainer().appendChild(el);
+      // USO DEL MARKER NATIVO: ancoraggio perfetto alla mappa
+      const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+        .setLngLat([state.lng, state.lat])
+        .addTo(map);
 
-      // Posizionamento iniziale
-      positionMarker(el, state.lng, state.lat);
-
-      return el;
+      return marker;
     }
 
     function createAllDogMarkers() {
@@ -539,14 +521,6 @@
         const state = dogStates[dog.id];
         if (!state) return;
         markers[dog.id] = createDogMarker(dog, state);
-      });
-    }
-
-    // Riposiziona tutti i marker in base alla trasformazione corrente della mappa
-    function updateAllMarkerPositions() {
-      Object.values(dogStates).forEach(state => {
-        const el = markers[state.id];
-        if (el) positionMarker(el, state.lng, state.lat);
       });
     }
 
@@ -562,7 +536,6 @@
         pitchWithRotate: false
       });
 
-      // Disabilita rotazione touch per mantenere uno zoom 2D stabile come Google Maps
       map.touchZoomRotate.disableRotation();
 
       renderDock();
@@ -571,23 +544,12 @@
         initializeDogs();
         createAllDogMarkers();
 
-        // Evento 'move': scatta per zoom, pan, rotazione, pitch e resize.
-        // Riposizioniamo tutti i marker ad ogni frame → restano incollati alla mappa.
-        map.on('move', updateAllMarkerPositions);
-        map.on('zoom', updateAllMarkerPositions);
-        map.on('rotate', updateAllMarkerPositions);
-        map.on('pitch', updateAllMarkerPositions);
-        map.on('resize', updateAllMarkerPositions);
-
         // Click sulla mappa (fuori dai cani) => chiude la scheda
         map.on('click', () => {
           closeCard();
         });
 
-        // Aggiorna posizioni dei cani in cammino ogni 150ms
         setInterval(updateMovementLoop, 150);
-
-        // Decisioni casuali e aggiornamento timer ogni 5 secondi
         setInterval(autonomousDecisionLoop, 5000);
       });
     }
@@ -685,8 +647,9 @@
         state.lat = invT * invT * state.startLat + 2 * invT * t * state.midLat + t * t * state.targetLat;
         state.lng = invT * invT * state.startLng + 2 * invT * t * state.midLng + t * t * state.targetLng;
 
-        const el = markers[state.id];
-        if (el) positionMarker(el, state.lng, state.lat);
+        // Aggiorna il marker nativo: lui sa come riposizionarsi
+        const marker = markers[state.id];
+        if (marker) marker.setLngLat([state.lng, state.lat]);
 
         if (t >= 1) {
           state.isMoving = false;
@@ -697,7 +660,7 @@
           state.activity = pickActivity(state.targetLocationObj, false);
           state.nextDecisionAt = now + (35 + Math.random() * 90) * 1000;
           updateDockBadge(state);
-          if (el) positionMarker(el, state.lat, state.lng);
+          if (marker) marker.setLngLat([state.lat, state.lng]);
           anyArrived = true;
         }
       });
@@ -742,9 +705,9 @@
         dockEl.classList.toggle('moving', state.isMoving);
       }
 
-      const markerEl = markers[state.id];
-      if (markerEl) {
-        markerEl.classList.toggle('moving', state.isMoving);
+      const marker = markers[state.id];
+      if (marker) {
+        marker.getElement().classList.toggle('moving', state.isMoving);
       }
     }
 
