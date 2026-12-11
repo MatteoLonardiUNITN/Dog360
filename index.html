@@ -45,11 +45,12 @@
       bottom: 118px !important;
     }
 
-    /* ===== Marker dei cani (maplibregl.Marker nativo) ===== */
+    /* ===== Marker dei cani (maplibregl.Marker nativo) =====
+       NOTA: niente position qui. MapLibre gestisce da solo il posizionamento
+       assoluto del marker; sovrascriverlo causa lo slittamento durante lo zoom. */
     .marker-container {
       width: 56px;
       height: 56px;
-      position: relative;
       cursor: pointer;
     }
 
@@ -481,15 +482,17 @@
       "🧭 Segue una pista molto interessante"
     ];
 
+    // ===== Parametri di movimento (modificali qui per regolare la velocità) =====
+    // Durata di uno spostamento tra due luoghi: minimo + casuale fino a (minimo + range)
+    const MOVE_DURATION_MIN_MS = 110 * 1000;   // prima era 55 s
+    const MOVE_DURATION_RANGE_MS = 130 * 1000; // prima era 65 s
+    // Jitter attorno al punto del luogo (in gradi, ~2-3 m): solo per la posizione iniziale
+    const SPOT_JITTER = 0.00002;
+
     let map;
     let dogStates = {};
     let markers = {};
     let selectedDogId = null;
-
-    // Parametri della micro-oscillazione per i cani "fermi"
-    const WOBBLE_RADIUS = 0.000045; // ~5 metri: infinitesimamente piccolo
-    const WOBBLE_MIN_SPEED = 0.012;
-    const WOBBLE_MAX_SPEED = 0.028;
 
     function isNightNow() {
       const hour = new Date().getHours();
@@ -540,7 +543,6 @@
       el.appendChild(dot);
       el.appendChild(name);
 
-      // Importante: la classe "moving" (pallino verde) resta SOLO per i veri spostamenti
       el.classList.toggle('moving', !!state.isOnJourney);
 
       const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
@@ -582,15 +584,17 @@
           closeCard();
         });
 
-        setInterval(updateMovementLoop, 150);
+        // Animazione fluida solo per i cani in movimento
+        requestAnimationFrame(animationFrame);
+        // Decisioni autonome e aggiornamento scheda: non serve di frequenza alta
         setInterval(autonomousDecisionLoop, 5000);
       });
     }
 
     function initializeDogs() {
-      const night = isNightNow();
       const groupSpot1 = pickWeightedLocation();
       const groupSpot2 = pickWeightedLocation();
+      const night = isNightNow();
 
       DOGS.forEach((dog, idx) => {
         let baseSpot;
@@ -602,24 +606,15 @@
           baseSpot = pickWeightedLocation();
         }
 
-        // Jitter iniziale molto piccolo: ~5m, la micro-oscillazione farà il resto
-        const startLat = jitterCoord(baseSpot.lat, 0.00005);
-        const startLng = jitterCoord(baseSpot.lng, 0.00005);
+        const startLat = jitterCoord(baseSpot.lat, SPOT_JITTER);
+        const startLng = jitterCoord(baseSpot.lng, SPOT_JITTER);
         const startMoving = Math.random() < (night ? 0.10 : 0.30);
         const initialMinutesAgo = Math.floor(Math.random() * 35) + 1;
 
         const state = {
           ...dog,
-          // Posizione reale attuale (quella mostrata dal marker)
           lat: startLat,
           lng: startLng,
-          // Ancora attorno a cui oscilla il cane quando è "fermo"
-          anchorLat: startLat,
-          anchorLng: startLng,
-          // Fase e velocità della micro-oscillazione (univoche per cane)
-          wobblePhase: Math.random() * Math.PI * 2,
-          wobbleSpeed: WOBBLE_MIN_SPEED + Math.random() * (WOBBLE_MAX_SPEED - WOBBLE_MIN_SPEED),
-          // Stato di viaggio reale (pallino verde)
           isMoving: false,
           isOnJourney: false,
           spotName: baseSpot.name,
@@ -651,13 +646,13 @@
 
     function startDogJourney(state, midWay = false) {
       const targetLoc = pickWeightedLocation(state.spotName);
-      const targetLat = jitterCoord(targetLoc.lat, 0.00005);
-      const targetLng = jitterCoord(targetLoc.lng, 0.00005);
+      const targetLat = jitterCoord(targetLoc.lat, SPOT_JITTER);
+      const targetLng = jitterCoord(targetLoc.lng, SPOT_JITTER);
 
       const midLat = (state.lat + targetLat) / 2 + (Math.random() - 0.5) * 0.0016;
       const midLng = (state.lng + targetLng) / 2 + (Math.random() - 0.5) * 0.0016;
 
-      const durationMs = (55 + Math.random() * 65) * 1000;
+      const durationMs = MOVE_DURATION_MIN_MS + Math.random() * MOVE_DURATION_RANGE_MS;
       const elapsedOffset = midWay ? durationMs * (0.2 + Math.random() * 0.5) : 0;
 
       state.isOnJourney = true;
@@ -678,55 +673,46 @@
       updateDockBadge(state);
     }
 
-    function updateMovementLoop() {
+    // Loop di animazione: aggiorna SOLO i cani in viaggio.
+    // I cani fermi non vengono toccati, quindi restano esattamente ancorati al luogo.
+    function animationFrame() {
       const now = Date.now();
       let anyArrived = false;
 
       Object.values(dogStates).forEach(state => {
+        if (!state.isOnJourney) return;
+
         const marker = markers[state.id];
+        const t = Math.min(1, (now - state.moveStartTime) / state.moveDurationMs);
+        const invT = 1 - t;
 
-        // ===== CASO 1: cane in viaggio (movimento vero) =====
-        if (state.isOnJourney) {
-          const t = Math.min(1, (now - state.moveStartTime) / state.moveDurationMs);
-          const invT = 1 - t;
-
-          state.lat = invT * invT * state.startLat + 2 * invT * t * state.midLat + t * t * state.targetLat;
-          state.lng = invT * invT * state.startLng + 2 * invT * t * state.midLng + t * t * state.targetLng;
-
-          if (marker) marker.setLngLat([state.lng, state.lat]);
-
-          if (t >= 1) {
-            state.isOnJourney = false;
-            state.isMoving = false;
-            state.spotName = state.targetSpotName;
-            state.lat = state.targetLat;
-            state.lng = state.targetLng;
-            state.anchorLat = state.targetLat;
-            state.anchorLng = state.targetLng;
-            state.sinceTimestamp = now;
-            state.activity = pickActivity(state.targetLocationObj, false);
-            state.nextDecisionAt = now + (35 + Math.random() * 90) * 1000;
-            updateDockBadge(state);
-            if (marker) marker.setLngLat([state.lat, state.lng]);
-            anyArrived = true;
-          }
-          return;
-        }
-
-        // ===== CASO 2: cane "fermo" → micro-oscillazione continua =====
-        // Serve a garantire che il marker venga sempre renderizzato correttamente
-        // senza slittamenti, mantenendolo però visivamente quasi immobile.
-        state.wobblePhase += state.wobbleSpeed;
-        state.lat = state.anchorLat + Math.sin(state.wobblePhase) * WOBBLE_RADIUS;
-        state.lng = state.anchorLng + Math.cos(state.wobblePhase * 1.37) * WOBBLE_RADIUS;
+        // Curva quadratica di Bézier per un percorso non rettilineo
+        state.lat = invT * invT * state.startLat + 2 * invT * t * state.midLat + t * t * state.targetLat;
+        state.lng = invT * invT * state.startLng + 2 * invT * t * state.midLng + t * t * state.targetLng;
 
         if (marker) marker.setLngLat([state.lng, state.lat]);
+
+        if (t >= 1) {
+          state.isOnJourney = false;
+          state.isMoving = false;
+          state.spotName = state.targetSpotName;
+          state.lat = state.targetLat;
+          state.lng = state.targetLng;
+          state.sinceTimestamp = now;
+          state.activity = pickActivity(state.targetLocationObj, false);
+          state.nextDecisionAt = now + (35 + Math.random() * 90) * 1000;
+          updateDockBadge(state);
+          if (marker) marker.setLngLat([state.lng, state.lat]);
+          anyArrived = true;
+        }
       });
 
       if (anyArrived) {
         updateSummaryHeader();
         if (selectedDogId) refreshCard(selectedDogId);
       }
+
+      requestAnimationFrame(animationFrame);
     }
 
     function autonomousDecisionLoop() {
