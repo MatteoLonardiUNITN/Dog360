@@ -9,8 +9,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-  <!-- Leaflet CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- MapLibre GL JS (100% gratuito, nessuna API Key richiesta) -->
+  <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
   <!-- Google Fonts -->
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" />
 
@@ -31,9 +33,19 @@
     }
 
     #map {
-      height: 100%;
+      position: absolute;
+      top: 0;
+      bottom: 0;
       width: 100%;
       z-index: 1;
+    }
+
+    /* Nasconde controlli superflui di MapLibre per look pulito tipo app */
+    .maplibregl-ctrl-bottom-left {
+      bottom: 112px !important;
+    }
+    .maplibregl-ctrl-bottom-right {
+      bottom: 112px !important;
     }
 
     /* Top Floating Header */
@@ -100,30 +112,34 @@
     .dog-marker-wrapper {
       position: relative;
       width: 54px;
-      height: 54px;
-      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      height: 64px;
+      cursor: pointer;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
 
     .dog-marker-wrapper:hover {
       transform: scale(1.12);
-      z-index: 9999 !important;
+      z-index: 999 !important;
     }
 
     .dog-avatar-circle {
       width: 50px;
       height: 50px;
+      margin: 0 auto;
       border-radius: 50%;
       border: 3.5px solid #6366f1;
       background: #fff;
       overflow: hidden;
       box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
       position: relative;
+      z-index: 2;
     }
 
     .dog-avatar-circle img {
       width: 100%;
       height: 100%;
       object-fit: cover;
+      display: block;
     }
 
     .dog-pin-tip {
@@ -132,15 +148,15 @@
       background: #6366f1;
       transform: rotate(45deg);
       position: absolute;
-      bottom: 1px;
-      left: 19px;
-      z-index: -1;
+      bottom: 10px;
+      left: 21px;
+      z-index: 1;
       border-radius: 2px;
     }
 
     .dog-name-tag {
       position: absolute;
-      bottom: -16px;
+      bottom: -4px;
       left: 50%;
       transform: translateX(-50%);
       background: #1e1b4b;
@@ -151,6 +167,7 @@
       border-radius: 99px;
       white-space: nowrap;
       box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+      z-index: 3;
     }
 
     /* Bottom Dock (Life360 Style) */
@@ -381,7 +398,7 @@
       <div class="status-activity" id="cardActivity">🐾 Sta esplorando...</div>
       <div class="status-meta">
         <span id="cardDuration">⏱️ Lì da 12 min</span>
-        <span id="cardBattery">🔋 Energia 94%</span>
+        <span id="cardBattery">⚡ Energia 94%</span>
       </div>
       <div class="group-companions" id="cardGroup"></div>
     </div>
@@ -396,8 +413,6 @@
     <div class="dogs-row" id="dogsDock"></div>
   </div>
 
-  <!-- Leaflet JS -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
     // 1. Elenco cani e rispettive foto nella cartella /dogs
     const DOGS = [
@@ -454,25 +469,25 @@
       "🛌 Raggomitolato sotto la coperta"
     ];
 
-    // Stato globale
     let map;
     let markers = {};
     let dogStates = {};
     let selectedDogId = null;
     let timeMode = 'AUTO'; // 'AUTO', 'DAY', 'NIGHT'
 
-    // Inizializzazione Mappa
+    // Inizializzazione Mappa con OpenFreeMap (nessuna API key richiesta)
     function initMap() {
-      map = L.map('map', {
-        zoomControl: false
-      }).setView([45.4420, 10.9880], 14);
+      map = new maplibregl.Map({
+        container: 'map',
+        style: 'https://tiles.openfreemap.org/styles/liberty',
+        center: [10.9880, 45.4420], // [lng, lat] Verona
+        zoom: 13.5,
+        pitch: 20
+      });
 
-      // Stile mappa pulito simile a Google Maps
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        subdomains: 'abcd',
-        maxZoom: 19
-      }).addTo(map);
+      map.on('click', () => {
+        closeCard();
+      });
 
       renderDock();
       relocateDogs(true);
@@ -508,18 +523,15 @@
       relocateDogs(true);
     }
 
-    // Genera offset leggero per non sovrapporre perfettamente le foto quando sono in gruppo
     function jitterCoord(coord, spread = 0.00028) {
       return coord + (Math.random() - 0.5) * spread;
     }
 
-    // Posiziona i cani (singoli o a gruppi)
     function relocateDogs(forceAll = false) {
       const night = isNightNow();
       const spotPool = night ? NIGHT_HOMES : DAY_SPOTS;
       const activityPool = night ? NIGHT_ACTIVITIES : DAY_ACTIVITIES;
 
-      // Scegliamo 2-4 spot attivi per creare sia gruppi che cani solitari
       let activeSpots = [];
       if (night) {
         activeSpots = [...NIGHT_HOMES];
@@ -529,17 +541,14 @@
       }
 
       DOGS.forEach((dog, idx) => {
-        // Se non è forceAll, sposta solo ~40% dei cani per rendere realistico il movimento
         if (!forceAll && dogStates[dog.id] && Math.random() > 0.4) {
           return;
         }
 
         let chosenSpot;
         if (night) {
-          // 85% probabilità in una delle due case, 15% passeggiatina notturna vicino casa
           if (Math.random() < 0.85) {
             chosenSpot = NIGHT_HOMES[idx % 2 === 0 ? 0 : 1];
-            // Piccola variazione casuale tra le due case
             if (Math.random() < 0.3) {
               chosenSpot = NIGHT_HOMES[Math.floor(Math.random() * NIGHT_HOMES.length)];
             }
@@ -547,7 +556,6 @@
             chosenSpot = DAY_SPOTS[Math.floor(Math.random() * DAY_SPOTS.length)];
           }
         } else {
-          // Di giorno alcuni si raggruppano nello stesso spot, altri stanno per conto loro
           chosenSpot = activeSpots[Math.floor(Math.random() * activeSpots.length)];
         }
 
@@ -555,7 +563,6 @@
         const lng = jitterCoord(chosenSpot.lng, night ? 0.00018 : 0.00045);
         const activity = activityPool[Math.floor(Math.random() * activityPool.length)];
 
-        // Simula che siano lì da un tempo casuale (tra 1 e 48 minuti) al primo caricamento
         const initialMinutesAgo = forceAll ? Math.floor(Math.random() * 45) + 1 : 0;
         const arrivedAt = Date.now() - initialMinutesAgo * 60000;
 
@@ -582,31 +589,34 @@
     }
 
     function updateMarker(state) {
-      const iconHtml = `
-        <div class="dog-marker-wrapper">
-          <div class="dog-avatar-circle" style="border-color: ${state.color}">
-            <img src="${state.img}" alt="${state.name}" onerror="this.src='https://placedog.net/100/100?id=${state.name.length}'" />
-          </div>
-          <div class="dog-pin-tip" style="background: ${state.color}"></div>
-          <div class="dog-name-tag">${state.name}</div>
+      if (markers[state.id]) {
+        markers[state.id].setLngLat([state.lng, state.lat]);
+        return;
+      }
+
+      const el = document.createElement('div');
+      el.className = 'dog-marker-wrapper';
+      el.innerHTML = `
+        <div class="dog-avatar-circle" style="border-color: ${state.color}">
+          <img src="${state.img}" alt="${state.name}" onerror="this.src='https://placedog.net/100/100?id=${state.name.length}'" />
         </div>
+        <div class="dog-pin-tip" style="background: ${state.color}"></div>
+        <div class="dog-name-tag">${state.name}</div>
       `;
 
-      const customIcon = L.divIcon({
-        html: iconHtml,
-        className: '',
-        iconSize: [54, 66],
-        iconAnchor: [27, 56]
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openCard(state.id, true);
       });
 
-      if (markers[state.id]) {
-        markers[state.id].setLatLng([state.lat, state.lng]);
-        markers[state.id].setIcon(customIcon);
-      } else {
-        const marker = L.marker([state.lat, state.lng], { icon: customIcon }).addTo(map);
-        marker.on('click', () => openCard(state.id, true));
-        markers[state.id] = marker;
-      }
+      const marker = new maplibregl.Marker({
+        element: el,
+        anchor: 'bottom'
+      })
+        .setLngLat([state.lng, state.lat])
+        .addTo(map);
+
+      markers[state.id] = marker;
     }
 
     function renderDock() {
@@ -632,12 +642,10 @@
       const state = dogStates[dogId];
       if (!state) return;
 
-      // Evidenzia nel dock
       document.querySelectorAll('.dock-dog-item').forEach(el => el.classList.remove('active'));
       const dockEl = document.getElementById(`dock-${dogId}`);
       if (dockEl) dockEl.classList.add('active');
 
-      // Trova eventuali altri cani nello stesso luogo (gruppo)
       const companions = Object.values(dogStates)
         .filter(d => d.id !== dogId && d.spotName === state.spotName)
         .map(d => d.name);
@@ -662,7 +670,11 @@
       document.getElementById('dogCard').classList.add('visible');
 
       if (centerMap) {
-        map.flyTo([state.lat - 0.0012, state.lng], 16, { duration: 0.7 });
+        map.flyTo({
+          center: [state.lng, state.lat - 0.0012],
+          zoom: 16,
+          duration: 700
+        });
       }
     }
 
