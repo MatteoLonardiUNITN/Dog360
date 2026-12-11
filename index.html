@@ -93,95 +93,6 @@
       100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
     }
 
-    /*
-      IMPORTANTE: Nessun transform o transition sul contenitore radice del marker
-      così MapLibre mantiene le coordinate inchiodate durante lo zoom.
-    */
-    .dog-marker-root {
-      width: 54px;
-      height: 62px;
-      cursor: pointer;
-      user-select: none;
-    }
-
-    .dog-marker-inner {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      transform-origin: bottom center;
-      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-    }
-
-    .dog-marker-root:hover .dog-marker-inner {
-      transform: scale(1.12);
-    }
-
-    .dog-avatar-circle {
-      width: 48px;
-      height: 48px;
-      margin: 0 auto;
-      border-radius: 50%;
-      border: 3.5px solid #6366f1;
-      background: #fff;
-      overflow: hidden;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
-      position: relative;
-      z-index: 2;
-    }
-
-    .dog-avatar-circle img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    .dog-pin-tip {
-      width: 12px;
-      height: 12px;
-      background: #6366f1;
-      transform: rotate(45deg);
-      position: absolute;
-      bottom: 8px;
-      left: 21px;
-      z-index: 1;
-      border-radius: 2px;
-    }
-
-    .dog-name-tag {
-      position: absolute;
-      bottom: -5px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #1e1b4b;
-      color: #fff;
-      font-size: 10px;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 99px;
-      white-space: nowrap;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
-      z-index: 3;
-    }
-
-    .moving-pill-badge {
-      position: absolute;
-      top: -3px;
-      right: 1px;
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      background: #22c55e;
-      color: #fff;
-      font-size: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 2px solid #fff;
-      z-index: 4;
-      box-shadow: 0 2px 5px rgba(0,0,0,0.25);
-    }
-
     /* Barra inferiore stile Life360 */
     .bottom-dock {
       position: fixed;
@@ -415,7 +326,7 @@
       <div class="status-activity" id="cardActivity">🐾 Sta esplorando...</div>
       <div class="status-meta">
         <span id="cardDuration">⏱️ Lì da 12 min</span>
-        <span id="cardStateBadge">🟢 In zona</span>
+        <span id="cardStateBadge">🔵 Fermo sul posto</span>
       </div>
       <div class="group-companions" id="cardGroup"></div>
     </div>
@@ -430,7 +341,7 @@
   </div>
 
   <script>
-    // 1. Elenco cani e foto nella cartella /dogs
+    // 1. Elenco dei 7 cani e rispettive immagini nella cartella /dogs
     const DOGS = [
       { id: 'pippi',    name: 'Pippi',    img: 'dogs/pippi.png',    color: '#ef4444' },
       { id: 'cameo',    name: 'Cameo',    img: 'dogs/cameo.png',    color: '#f59e0b' },
@@ -441,19 +352,17 @@
       { id: 'seina',    name: 'Seina',    img: 'dogs/seina.png',    color: '#6366f1' }
     ];
 
-    // 2. Luoghi con peso di probabilità
-    // Strada del Casalino 17 e Via Giovanni Caboto 6 sono i due punti più probabili
+    // 2. Coordinate fissate a Verona (Strada del Casalino 17 e Via Giovanni Caboto 6 più probabili)
     const LOCATIONS = [
-      { name: "Strada del Casalino 17",            lat: 45.4565, lng: 11.0025, dayWeight: 28, nightWeight: 46, isHome: true },
-      { name: "Via Giovanni Caboto 6",             lat: 45.4396, lng: 10.9615, dayWeight: 28, nightWeight: 46, isHome: true },
+      { name: "Strada del Casalino 17",            lat: 45.4565, lng: 11.0025, dayWeight: 30, nightWeight: 47, isHome: true },
+      { name: "Via Giovanni Caboto 6",             lat: 45.4396, lng: 10.9615, dayWeight: 30, nightWeight: 47, isHome: true },
       { name: "Arena di Verona (Piazza Bra)",      lat: 45.4384, lng: 10.9916, dayWeight: 7,  nightWeight: 1,  isHome: false },
       { name: "Piazza delle Erbe",                 lat: 45.4430, lng: 10.9972, dayWeight: 7,  nightWeight: 1,  isHome: false },
       { name: "Castelvecchio & Ponte Scaligero",   lat: 45.4398, lng: 10.9877, dayWeight: 6,  nightWeight: 1,  isHome: false },
       { name: "Ponte Pietra & Lungadige",          lat: 45.4475, lng: 11.0002, dayWeight: 6,  nightWeight: 1,  isHome: false },
       { name: "Basilica di San Zeno",              lat: 45.4426, lng: 10.9790, dayWeight: 5,  nightWeight: 1,  isHome: false },
-      { name: "Giardino Giusti",                   lat: 45.4438, lng: 11.0076, dayWeight: 5,  nightWeight: 1,  isHome: false },
-      { name: "Piazza dei Signori",                lat: 45.4436, lng: 10.9981, dayWeight: 4,  nightWeight: 1,  isHome: false },
-      { name: "Castel San Pietro (Belvedere)",     lat: 45.4479, lng: 11.0030, dayWeight: 4,  nightWeight: 1,  isHome: false }
+      { name: "Giardino Giusti",                   lat: 45.4438, lng: 11.0076, dayWeight: 4,  nightWeight: 1,  isHome: false },
+      { name: "Piazza dei Signori",                lat: 45.4436, lng: 10.9981, dayWeight: 5,  nightWeight: 0,  isHome: false }
     ];
 
     const DAY_ACTIVITIES = [
@@ -484,8 +393,6 @@
     ];
 
     let map;
-    let markers = {};
-    let markerElements = {};
     let dogStates = {};
     let selectedDogId = null;
 
@@ -506,8 +413,170 @@
       return pool[0];
     }
 
-    function jitterCoord(coord, spread = 0.00024) {
+    function jitterCoord(coord, spread = 0.00022) {
       return coord + (Math.random() - 0.5) * spread;
+    }
+
+    // Disegna un avatar circolare su canvas da registrare direttamente nel layer WebGL della mappa
+    function createDogSprite(dog, imgElement, isMoving) {
+      const size = 148;
+      const cx = size / 2;
+      const cy = size / 2;
+      const radius = 44;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      // Ombra morbida sotto il cerchio
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy + 4, radius + 5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+      ctx.fill();
+      ctx.restore();
+
+      // Bordo esterno colorato
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius + 5, 0, Math.PI * 2);
+      ctx.fillStyle = dog.color;
+      ctx.fill();
+
+      // Anello bianco interno
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius + 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+
+      // Foto circolare ritagliata al centro
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius - 1, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+
+      if (imgElement && imgElement.complete && imgElement.naturalWidth > 0) {
+        const minSide = Math.min(imgElement.naturalWidth, imgElement.naturalHeight);
+        const sx = (imgElement.naturalWidth - minSide) / 2;
+        const sy = (imgElement.naturalHeight - minSide) / 2;
+        ctx.drawImage(
+          imgElement,
+          sx, sy, minSide, minSide,
+          cx - radius, cy - radius, radius * 2, radius * 2
+        );
+      } else {
+        ctx.fillStyle = dog.color;
+        ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 36px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(dog.name[0], cx, cy);
+      }
+      ctx.restore();
+
+      // Pallino verde in alto a destra se il cane è in movimento
+      if (isMoving) {
+        const bx = cx + radius * 0.72;
+        const by = cy - radius * 0.72;
+        ctx.beginPath();
+        ctx.arc(bx, by, 13, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(bx, by, 9.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#22c55e';
+        ctx.fill();
+      }
+
+      // Etichetta nome in basso
+      ctx.font = '700 20px "Plus Jakarta Sans", sans-serif';
+      const textWidth = ctx.measureText(dog.name).width;
+      const pillW = textWidth + 22;
+      const pillH = 26;
+      const pillX = cx - pillW / 2;
+      const pillY = cy + radius - 6;
+
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, 13);
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(dog.name, cx, pillY + pillH / 2 + 1);
+
+      try {
+        return ctx.getImageData(0, 0, size, size);
+      } catch (e) {
+        // Fallback di sicurezza se aperto localmente via file:// senza server HTTP
+        const fallbackCanvas = document.createElement('canvas');
+        fallbackCanvas.width = size;
+        fallbackCanvas.height = size;
+        const fctx = fallbackCanvas.getContext('2d');
+        fctx.beginPath();
+        fctx.arc(cx, cy, radius + 4, 0, Math.PI * 2);
+        fctx.fillStyle = dog.color;
+        fctx.fill();
+        fctx.fillStyle = '#ffffff';
+        fctx.font = '800 34px sans-serif';
+        fctx.textAlign = 'center';
+        fctx.textBaseline = 'middle';
+        fctx.fillText(dog.name[0], cx, cy);
+        return fctx.getImageData(0, 0, size, size);
+      }
+    }
+
+    function loadImageAsync(src) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      });
+    }
+
+    async function registerAllDogSprites() {
+      for (const dog of DOGS) {
+        const img = await loadImageAsync(dog.img);
+        const stillData = createDogSprite(dog, img, false);
+        const movingData = createDogSprite(dog, img, true);
+
+        if (map.hasImage(`${dog.id}-still`)) map.removeImage(`${dog.id}-still`);
+        if (map.hasImage(`${dog.id}-moving`)) map.removeImage(`${dog.id}-moving`);
+
+        map.addImage(`${dog.id}-still`, stillData, { pixelRatio: 2 });
+        map.addImage(`${dog.id}-moving`, movingData, { pixelRatio: 2 });
+      }
+    }
+
+    function buildGeoJSON() {
+      return {
+        type: 'FeatureCollection',
+        features: Object.values(dogStates).map(state => ({
+          type: 'Feature',
+          geometry: {
+            type: 'Point',
+            coordinates: [state.lng, state.lat]
+          },
+          properties: {
+            id: state.id,
+            name: state.name,
+            iconName: state.isMoving ? `${state.id}-moving` : `${state.id}-still`
+          }
+        }))
+      };
+    }
+
+    function syncMapSource() {
+      const src = map.getSource('dogs-source');
+      if (src) {
+        src.setData(buildGeoJSON());
+      }
     }
 
     function initMap() {
@@ -515,30 +584,79 @@
         container: 'map',
         style: 'https://tiles.openfreemap.org/styles/liberty',
         center: [10.9850, 45.4450],
-        zoom: 13
+        zoom: 13,
+        pitch: 0,
+        bearing: 0,
+        dragRotate: false,
+        pitchWithRotate: false
       });
 
-      map.on('click', () => closeCard());
+      // Disabilita rotazione touch per mantenere uno zoom 2D stabile come Google Maps
+      map.touchZoomRotate.disableRotation();
 
       renderDock();
-      initializeDogs();
 
-      // Loop fluido per i cani in movimento (aggiorna coordinate ogni 100ms)
-      setInterval(updateMovementLoop, 100);
+      map.on('load', async () => {
+        await registerAllDogSprites();
+        initializeDogs();
 
-      // Controllo decisionale autonomo e aggiornamento timer ogni 5 secondi
-      setInterval(autonomousDecisionLoop, 5000);
+        map.addSource('dogs-source', {
+          type: 'geojson',
+          data: buildGeoJSON()
+        });
+
+        map.addLayer({
+          id: 'dogs-layer',
+          type: 'symbol',
+          source: 'dogs-source',
+          layout: {
+            'icon-image': ['get', 'iconName'],
+            'icon-size': 1,
+            'icon-anchor': 'center',
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+            'icon-pitch-alignment': 'viewport',
+            'icon-rotation-alignment': 'viewport'
+          }
+        });
+
+        map.on('click', 'dogs-layer', (e) => {
+          if (e.features && e.features.length > 0) {
+            const dogId = e.features[0].properties.id;
+            openCard(dogId, true);
+          }
+        });
+
+        map.on('mouseenter', 'dogs-layer', () => {
+          map.getCanvas().style.cursor = 'pointer';
+        });
+
+        map.on('mouseleave', 'dogs-layer', () => {
+          map.getCanvas().style.cursor = '';
+        });
+
+        map.on('click', (e) => {
+          const features = map.queryRenderedFeatures(e.point, { layers: ['dogs-layer'] });
+          if (features.length === 0) {
+            closeCard();
+          }
+        });
+
+        // Aggiorna posizioni dei cani in cammino ogni 150ms
+        setInterval(updateMovementLoop, 150);
+
+        // Decisioni casuali e aggiornamento timer ogni 5 secondi
+        setInterval(autonomousDecisionLoop, 5000);
+      });
     }
 
     function initializeDogs() {
       const night = isNightNow();
-      // Sceglie alcuni punti di aggregazione per creare sia gruppi che singoli
       const groupSpot1 = pickWeightedLocation();
       const groupSpot2 = pickWeightedLocation();
 
       DOGS.forEach((dog, idx) => {
         let baseSpot;
-        // Alcuni cani si raggruppano negli stessi spot, altri scelgono autonomamente
         if (idx === 0 || idx === 1) {
           baseSpot = groupSpot1;
         } else if (idx === 2 || idx === 3) {
@@ -547,11 +665,9 @@
           baseSpot = pickWeightedLocation();
         }
 
-        const startLat = jitterCoord(baseSpot.lat, 0.00026);
-        const startLng = jitterCoord(baseSpot.lng, 0.00026);
-
-        // ~35% di probabilità di essere già in movimento all'apertura (10% di notte)
-        const startMoving = Math.random() < (night ? 0.10 : 0.35);
+        const startLat = jitterCoord(baseSpot.lat, 0.00024);
+        const startLng = jitterCoord(baseSpot.lng, 0.00024);
+        const startMoving = Math.random() < (night ? 0.10 : 0.30);
         const initialMinutesAgo = Math.floor(Math.random() * 35) + 1;
 
         const state = {
@@ -562,15 +678,15 @@
           lng: startLng,
           activity: pickActivity(baseSpot, false),
           sinceTimestamp: Date.now() - initialMinutesAgo * 60000,
-          nextDecisionAt: Date.now() + (20 + Math.random() * 60) * 1000
+          nextDecisionAt: Date.now() + (25 + Math.random() * 60) * 1000
         };
 
         dogStates[dog.id] = state;
-        createMarker(state);
 
         if (startMoving) {
           startDogJourney(state, true);
         }
+        updateDockBadge(state);
       });
 
       updateSummaryHeader();
@@ -588,14 +704,13 @@
 
     function startDogJourney(state, midWay = false) {
       const targetLoc = pickWeightedLocation(state.spotName);
-      const targetLat = jitterCoord(targetLoc.lat, 0.00024);
-      const targetLng = jitterCoord(targetLoc.lng, 0.00024);
+      const targetLat = jitterCoord(targetLoc.lat, 0.00022);
+      const targetLng = jitterCoord(targetLoc.lng, 0.00022);
 
-      // Punto intermedio leggermente curvo per simulare un percorso stradale naturale
-      const midLat = (state.lat + targetLat) / 2 + (Math.random() - 0.5) * 0.0018;
-      const midLng = (state.lng + targetLng) / 2 + (Math.random() - 0.5) * 0.0018;
+      const midLat = (state.lat + targetLat) / 2 + (Math.random() - 0.5) * 0.0016;
+      const midLng = (state.lng + targetLng) / 2 + (Math.random() - 0.5) * 0.0016;
 
-      const durationMs = (50 + Math.random() * 70) * 1000; // 50s - 120s di camminata
+      const durationMs = (55 + Math.random() * 65) * 1000;
       const elapsedOffset = midWay ? durationMs * (0.2 + Math.random() * 0.5) : 0;
 
       state.isMoving = true;
@@ -612,16 +727,17 @@
       state.sinceTimestamp = state.moveStartTime;
       state.activity = pickActivity(targetLoc, true);
 
-      updateMarkerVisualState(state);
+      updateDockBadge(state);
     }
 
-    // Interpolazione quadratica di Bézier per movimento fluido lungo un percorso
     function updateMovementLoop() {
       const now = Date.now();
+      let anyMoving = false;
       let anyArrived = false;
 
       Object.values(dogStates).forEach(state => {
         if (!state.isMoving) return;
+        anyMoving = true;
 
         const t = Math.min(1, (now - state.moveStartTime) / state.moveDurationMs);
         const invT = 1 - t;
@@ -629,24 +745,22 @@
         state.lat = invT * invT * state.startLat + 2 * invT * t * state.midLat + t * t * state.targetLat;
         state.lng = invT * invT * state.startLng + 2 * invT * t * state.midLng + t * t * state.targetLng;
 
-        if (markers[state.id]) {
-          markers[state.id].setLngLat([state.lng, state.lat]);
-        }
-
         if (t >= 1) {
-          // Arrivato a destinazione
           state.isMoving = false;
           state.spotName = state.targetSpotName;
           state.lat = state.targetLat;
           state.lng = state.targetLng;
           state.sinceTimestamp = now;
           state.activity = pickActivity(state.targetLocationObj, false);
-          state.nextDecisionAt = now + (30 + Math.random() * 90) * 1000;
-          updateMarkerVisualState(state);
+          state.nextDecisionAt = now + (35 + Math.random() * 90) * 1000;
+          updateDockBadge(state);
           anyArrived = true;
         }
       });
 
+      if (anyMoving || anyArrived) {
+        syncMapSource();
+      }
       if (anyArrived) {
         updateSummaryHeader();
         if (selectedDogId) refreshCard(selectedDogId);
@@ -660,21 +774,21 @@
 
       Object.values(dogStates).forEach(state => {
         if (!state.isMoving && now >= state.nextDecisionAt) {
-          // Decide casualmente se partire per una nuova meta o restare ancora lì
-          const moveChance = night ? 0.15 : 0.45;
+          const moveChance = night ? 0.15 : 0.40;
           if (Math.random() < moveChance) {
             startDogJourney(state, false);
             changed = true;
           } else {
             const locObj = LOCATIONS.find(l => l.name === state.spotName) || LOCATIONS[0];
             state.activity = pickActivity(locObj, false);
-            state.nextDecisionAt = now + (25 + Math.random() * 75) * 1000;
+            state.nextDecisionAt = now + (30 + Math.random() * 75) * 1000;
             changed = true;
           }
         }
       });
 
       if (changed) {
+        syncMapSource();
         updateSummaryHeader();
       }
       if (selectedDogId) {
@@ -682,42 +796,7 @@
       }
     }
 
-    function createMarker(state) {
-      const el = document.createElement('div');
-      el.className = 'dog-marker-root';
-      el.innerHTML = `
-        <div class="dog-marker-inner">
-          <div class="moving-pill-badge" id="badge-${state.id}" style="display: ${state.isMoving ? 'flex' : 'none'};">🐾</div>
-          <div class="dog-avatar-circle" style="border-color: ${state.color}">
-            <img src="${state.img}" alt="${state.name}" onerror="this.src='https://placedog.net/120/120?id=${state.name.length}'" />
-          </div>
-          <div class="dog-pin-tip" style="background: ${state.color}"></div>
-          <div class="dog-name-tag">${state.name}</div>
-        </div>
-      `;
-
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openCard(state.id, true);
-      });
-
-      const marker = new maplibregl.Marker({
-        element: el,
-        anchor: 'bottom'
-      })
-        .setLngLat([state.lng, state.lat])
-        .addTo(map);
-
-      markers[state.id] = marker;
-      markerElements[state.id] = el;
-      updateMarkerVisualState(state);
-    }
-
-    function updateMarkerVisualState(state) {
-      const badge = document.getElementById(`badge-${state.id}`);
-      if (badge) {
-        badge.style.display = state.isMoving ? 'flex' : 'none';
-      }
+    function updateDockBadge(state) {
       const dockEl = document.getElementById(`dock-${state.id}`);
       if (dockEl) {
         dockEl.classList.toggle('moving', state.isMoving);
@@ -766,7 +845,7 @@
           center: [state.lng, state.lat],
           zoom: Math.max(map.getZoom(), 15.5),
           offset: [0, -70],
-          duration: 650
+          duration: 600
         });
       }
     }
