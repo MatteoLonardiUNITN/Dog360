@@ -45,12 +45,16 @@
       bottom: 118px !important;
     }
 
-    /* ===== Marker dei cani (ancorati alla mappa, stile Life360) ===== */
+    /* ===== Marker dei cani: ancorati alla mappa tramite map.project() ===== */
     .marker-container {
+      position: absolute;
+      top: 0;
+      left: 0;
       width: 56px;
       height: 56px;
-      position: relative;
-      cursor: pointer;
+      pointer-events: none;
+      will-change: transform;
+      /* Il transform viene impostato via JS ad ogni evento 'move' della mappa */
     }
 
     .marker-avatar {
@@ -62,10 +66,13 @@
       background: #ffffff;
       box-shadow: 0 4px 14px rgba(15, 23, 42, 0.28);
       display: block;
+      pointer-events: auto;
+      cursor: pointer;
       transition: transform 0.12s ease;
+      box-sizing: border-box;
     }
 
-    .marker-container:active .marker-avatar {
+    .marker-avatar:active {
       transform: scale(0.92);
     }
 
@@ -81,6 +88,7 @@
       box-sizing: border-box;
       display: none;
       z-index: 2;
+      pointer-events: none;
     }
 
     .marker-container.moving .marker-dot {
@@ -453,7 +461,7 @@
 
     let map;
     let dogStates = {};
-    let markers = {};
+    let markers = {};  // Ora contiene direttamente i DIV ancorati alla mappa
     let selectedDogId = null;
 
     function isNightNow() {
@@ -477,18 +485,31 @@
       return coord + (Math.random() - 0.5) * spread;
     }
 
-    // Crea un marker HTML ancorato alla mappa: resta bloccato sulla posizione
-    // geografica durante zoom/pan, esattamente come in Life360.
+    // Proietta una coordinata geografica in pixel sullo schermo e posiziona
+    // il DIV del cane in quel punto esatto. Viene richiamato su ogni evento
+    // 'move' (zoom, pan, resize) così il marker resta agganciato alla mappa.
+    function positionMarker(el, lng, lat) {
+      if (!el || !map) return;
+      const point = map.project([lng, lat]);
+      el.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;
+    }
+
+    // Crea il marker HTML e lo appende al canvas container della mappa
     function createDogMarker(dog, state) {
       const el = document.createElement('div');
       el.className = 'marker-container';
       el.style.setProperty('--dog-color', dog.color);
 
-      const img = document.createElement('img');
-      img.className = 'marker-avatar';
-      img.src = dog.img;
-      img.alt = dog.name;
-      img.onerror = () => { img.src = `https://placedog.net/120/120?id=${dog.name.length}`; };
+      const avatar = document.createElement('img');
+      avatar.className = 'marker-avatar';
+      avatar.src = dog.img;
+      avatar.alt = dog.name;
+      avatar.draggable = false;
+      avatar.onerror = () => { avatar.src = `https://placedog.net/120/120?id=${dog.name.length}`; };
+      avatar.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        openCard(dog.id, true);
+      });
 
       const dot = document.createElement('span');
       dot.className = 'marker-dot';
@@ -497,23 +518,20 @@
       name.className = 'marker-name';
       name.textContent = dog.name;
 
-      el.appendChild(img);
+      el.appendChild(avatar);
       el.appendChild(dot);
       el.appendChild(name);
 
       el.classList.toggle('moving', state.isMoving);
 
-      // Blocca la propagazione: il click non deve chiudere la card né muovere la mappa
-      el.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        openCard(dog.id, true);
-      });
+      // Appende al canvas container della mappa: è il modo ufficiale
+      // usato internamente anche da maplibregl.Marker
+      map.getCanvasContainer().appendChild(el);
 
-      const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
-        .setLngLat([state.lng, state.lat])
-        .addTo(map);
+      // Posizionamento iniziale
+      positionMarker(el, state.lng, state.lat);
 
-      return marker;
+      return el;
     }
 
     function createAllDogMarkers() {
@@ -521,6 +539,14 @@
         const state = dogStates[dog.id];
         if (!state) return;
         markers[dog.id] = createDogMarker(dog, state);
+      });
+    }
+
+    // Riposiziona tutti i marker in base alla trasformazione corrente della mappa
+    function updateAllMarkerPositions() {
+      Object.values(dogStates).forEach(state => {
+        const el = markers[state.id];
+        if (el) positionMarker(el, state.lng, state.lat);
       });
     }
 
@@ -544,6 +570,14 @@
       map.on('load', () => {
         initializeDogs();
         createAllDogMarkers();
+
+        // Evento 'move': scatta per zoom, pan, rotazione, pitch e resize.
+        // Riposizioniamo tutti i marker ad ogni frame → restano incollati alla mappa.
+        map.on('move', updateAllMarkerPositions);
+        map.on('zoom', updateAllMarkerPositions);
+        map.on('rotate', updateAllMarkerPositions);
+        map.on('pitch', updateAllMarkerPositions);
+        map.on('resize', updateAllMarkerPositions);
 
         // Click sulla mappa (fuori dai cani) => chiude la scheda
         map.on('click', () => {
@@ -651,8 +685,8 @@
         state.lat = invT * invT * state.startLat + 2 * invT * t * state.midLat + t * t * state.targetLat;
         state.lng = invT * invT * state.startLng + 2 * invT * t * state.midLng + t * t * state.targetLng;
 
-        const marker = markers[state.id];
-        if (marker) marker.setLngLat([state.lng, state.lat]);
+        const el = markers[state.id];
+        if (el) positionMarker(el, state.lng, state.lat);
 
         if (t >= 1) {
           state.isMoving = false;
@@ -663,7 +697,7 @@
           state.activity = pickActivity(state.targetLocationObj, false);
           state.nextDecisionAt = now + (35 + Math.random() * 90) * 1000;
           updateDockBadge(state);
-          if (marker) marker.setLngLat([state.lat, state.lng]);
+          if (el) positionMarker(el, state.lat, state.lng);
           anyArrived = true;
         }
       });
@@ -708,9 +742,9 @@
         dockEl.classList.toggle('moving', state.isMoving);
       }
 
-      const marker = markers[state.id];
-      if (marker) {
-        marker.getElement().classList.toggle('moving', state.isMoving);
+      const markerEl = markers[state.id];
+      if (markerEl) {
+        markerEl.classList.toggle('moving', state.isMoving);
       }
     }
 
