@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Dog360 Verona</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#6366f1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body, html {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: #e5e7eb;
+    }
+
+    #map {
+      height: 100%;
+      width: 100%;
+      z-index: 1;
+    }
+
+    /* Top Floating Header */
+    .top-bar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 1000;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .brand-pill, .mode-btn {
+      pointer-events: auto;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(12px);
+      padding: 10px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.8);
+    }
+
+    .brand-pill h1 {
+      font-size: 15px;
+      font-weight: 800;
+      color: #1e1b4b;
+      letter-spacing: -0.3px;
+    }
+
+    .live-dot {
+      width: 9px;
+      height: 9px;
+      background: #22c55e;
+      border-radius: 50%;
+      box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.25);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5); }
+      70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+
+    .mode-btn {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 700;
+      color: #312e81;
+      transition: transform 0.15s ease;
+    }
+
+    .mode-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Custom Dog Marker on Map */
+    .dog-marker-wrapper {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .dog-marker-wrapper:hover {
+      transform: scale(1.12);
+      z-index: 9999 !important;
+    }
+
+    .dog-avatar-circle {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      border: 3.5px solid #6366f1;
+      background: #fff;
+      overflow: hidden;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+      position: relative;
+    }
+
+    .dog-avatar-circle img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .dog-pin-tip {
+      width: 12px;
+      height: 12px;
+      background: #6366f1;
+      transform: rotate(45deg);
+      position: absolute;
+      bottom: 1px;
+      left: 19px;
+      z-index: -1;
+      border-radius: 2px;
+    }
+
+    .dog-name-tag {
+      position: absolute;
+      bottom: -16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e1b4b;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 99px;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+    }
+
+    /* Bottom Dock (Life360 Style) */
+    .bottom-dock {
+      position: fixed;
+      bottom: 16px;
+      left: 12px;
+      right: 12px;
+      z-index: 1000;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(14px);
+      border-radius: 26px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 35px rgba(15, 23, 42, 0.18);
+      border: 1px solid rgba(255,255,255,0.9);
+    }
+
+    .dock-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding: 0 4px;
+    }
+
+    .dock-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .refresh-link {
+      font-size: 12px;
+      font-weight: 700;
+      color: #6366f1;
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+
+    .dogs-row {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+    }
+
+    .dogs-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .dock-dog-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 58px;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    .dock-dog-item:active {
+      transform: scale(0.92);
+    }
+
+    .dock-dog-img {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2.5px solid #e2e8f0;
+      margin-bottom: 4px;
+      transition: border-color 0.2s;
+    }
+
+    .dock-dog-item.active .dock-dog-img {
+      border-color: #6366f1;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+    }
+
+    .dock-dog-name {
+      font-size: 11px;
+      font-weight: 700;
+      color: #1e293b;
+    }
+
+    /* Info Card Modal when clicking a dog */
+    .dog-card {
+      position: fixed;
+      bottom: 132px;
+      left: 14px;
+      right: 14px;
+      max-width: 420px;
+      margin: 0 auto;
+      z-index: 1001;
+      background: #ffffff;
+      border-radius: 24px;
+      padding: 18px;
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.24);
+      display: none;
+      animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .dog-card.visible {
+      display: block;
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .card-avatar {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 3px solid #6366f1;
+      flex-shrink: 0;
+    }
+
+    .card-info {
+      flex: 1;
+    }
+
+    .card-name-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card-name {
+      font-size: 20px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .close-card {
+      background: #f1f5f9;
+      border: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      font-weight: 700;
+      color: #475569;
+      cursor: pointer;
+    }
+
+    .card-place {
+      font-size: 13px;
+      font-weight: 600;
+      color: #6366f1;
+      margin-top: 2px;
+    }
+
+    .card-status-box {
+      margin-top: 14px;
+      background: #f8fafc;
+      border-radius: 16px;
+      padding: 12px 14px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .status-activity {
+      font-size: 14px;
+      font-weight: 700;
+      color: #1e293b;
+      margin-bottom: 6px;
+    }
+
+    .status-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #64748b;
+      font-weight: 600;
+    }
+
+    .group-companions {
+      margin-top: 10px;
+      font-size: 12px;
+      color: #475569;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Bar -->
+  <div class="top-bar">
+    <div class="brand-pill">
+      <div class="live-dot"></div>
+      <h1>Dog360 Verona</h1>
+    </div>
+    <button class="mode-btn" id="modeToggleBtn" onclick="toggleTimeSimulation()">
+      ☀️ Giorno (Auto)
+    </button>
+  </div>
+
+  <!-- Map Container -->
+  <div id="map"></div>
+
+  <!-- Selected Dog Card -->
+  <div class="dog-card" id="dogCard">
+    <div class="card-top">
+      <img id="cardImg" class="card-avatar" src="" alt="" />
+      <div class="card-info">
+        <div class="card-name-row">
+          <span class="card-name" id="cardName">Nome</span>
+          <button class="close-card" onclick="closeCard()">✕</button>
+        </div>
+        <div class="card-place" id="cardPlace">📍 Luogo</div>
+      </div>
+    </div>
+    <div class="card-status-box">
+      <div class="status-activity" id="cardActivity">🐾 Sta esplorando...</div>
+      <div class="status-meta">
+        <span id="cardDuration">⏱️ Lì da 12 min</span>
+        <span id="cardBattery">🔋 Energia 94%</span>
+      </div>
+      <div class="group-companions" id="cardGroup"></div>
+    </div>
+  </div>
+
+  <!-- Bottom Life360 Bar -->
+  <div class="bottom-dock">
+    <div class="dock-header">
+      <span class="dock-title" id="statusSummary">7 cani attivi a Verona</span>
+      <button class="refresh-link" onclick="relocateDogs(true)">↻ Sposta ora</button>
+    </div>
+    <div class="dogs-row" id="dogsDock"></div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // 1. Elenco cani e rispettive foto nella cartella /dogs
+    const DOGS = [
+      { id: 'pippi',    name: 'Pippi',    img: 'dogs/pippi.png',    color: '#ef4444' },
+      { id: 'cameo',    name: 'Cameo',    img: 'dogs/cameo.png',    color: '#f59e0b' },
+      { id: 'spazzola', name: 'Spazzola', img: 'dogs/spazzola.png', color: '#8b5cf6' },
+      { id: 'pufulete', name: 'Pufulete', img: 'dogs/pufulete.png', color: '#ec4899' },
+      { id: 'freddy',   name: 'Freddy',   img: 'dogs/freddy.png',   color: '#06b6d4' },
+      { id: 'cuetto',   name: 'Cuetto',   img: 'dogs/cuetto.png',   color: '#10b981' },
+      { id: 'seina',    name: 'Seina',    img: 'dogs/seina.png',    color: '#6366f1' }
+    ];
+
+    // 2. Luoghi di Verona (Giorno: centro e punti iconici)
+    const DAY_SPOTS = [
+      { name: "Arena di Verona (Piazza Bra)", lat: 45.4384, lng: 10.9916 },
+      { name: "Piazza delle Erbe", lat: 45.4430, lng: 10.9972 },
+      { name: "Casa di Giulietta (Via Cappello)", lat: 45.4419, lng: 10.9985 },
+      { name: "Castelvecchio & Ponte Scaligero", lat: 45.4398, lng: 10.9877 },
+      { name: "Ponte Pietra & Lungadige", lat: 45.4475, lng: 11.0002 },
+      { name: "Piazza dei Signori", lat: 45.4436, lng: 10.9981 },
+      { name: "Giardino Giusti", lat: 45.4438, lng: 11.0076 },
+      { name: "Parco dell'Adige (Lungadige Attiraglio)", lat: 45.4525, lng: 10.9765 },
+      { name: "Basilica di San Zeno", lat: 45.4426, lng: 10.9790 },
+      { name: "Corso Porta Nuova", lat: 45.4342, lng: 10.9885 },
+      { name: "Castel San Pietro (Belvedere)", lat: 45.4479, lng: 11.0030 },
+      { name: "Area Cani Bastioni di San Bernardino", lat: 45.4375, lng: 10.9772 }
+    ];
+
+    // 3. Luoghi Notturni principali (Via Giovanni Caboto 6 e Strada del Casalino 17)
+    const NIGHT_HOMES = [
+      { name: "Casa - Via Giovanni Caboto 6", lat: 45.4389, lng: 10.9587 },
+      { name: "Casa - Strada del Casalino 17", lat: 45.4582, lng: 11.0018 }
+    ];
+
+    // 4. Attività casuali giorno e notte
+    const DAY_ACTIVITIES = [
+      "🦴 Sta sgranocchiando un premietto",
+      "👃 Annusa ogni singolo filo d'erba",
+      "🎾 Corre dietro a una pallina invisibile",
+      "📸 Posando per i turisti di passaggio",
+      "🐕 Fa amicizia con altri cagnolini",
+      "👀 Controlla i piccioni con aria sospetta",
+      "☀️ Prende il sole pancia all'aria",
+      "🚶‍♂️ Passeggia fiutando piste misteriose",
+      "💦 Beve alla fontanella più vicina"
+    ];
+
+    const NIGHT_ACTIVITIES = [
+      "💤 Dorme profondamente nella cuccia",
+      "🛋️ Russa beatamente sul divano",
+      "🌙 Fa la guardia alla finestra",
+      "🧸 Abbraccia il suo peluche preferito",
+      "🤤 Sogna di correre nei prati",
+      "🛌 Raggomitolato sotto la coperta"
+    ];
+
+    // Stato globale
+    let map;
+    let markers = {};
+    let dogStates = {};
+    let selectedDogId = null;
+    let timeMode = 'AUTO'; // 'AUTO', 'DAY', 'NIGHT'
+
+    // Inizializzazione Mappa
+    function initMap() {
+      map = L.map('map', {
+        zoomControl: false
+      }).setView([45.4420, 10.9880], 14);
+
+      // Stile mappa pulito simile a Google Maps
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19
+      }).addTo(map);
+
+      renderDock();
+      relocateDogs(true);
+
+      // Aggiorna i timer "da quanto è lì" ogni 15 secondi
+      setInterval(updateCardDuration, 15000);
+
+      // Sposta alcuni cani casualmente ogni 45 secondi per dare effetto "live"
+      setInterval(() => {
+        relocateDogs(false);
+      }, 45000);
+    }
+
+    function isNightNow() {
+      if (timeMode === 'NIGHT') return true;
+      if (timeMode === 'DAY') return false;
+      const hour = new Date().getHours();
+      return (hour >= 21 || hour < 7);
+    }
+
+    function toggleTimeSimulation() {
+      const btn = document.getElementById('modeToggleBtn');
+      if (timeMode === 'AUTO') {
+        timeMode = 'NIGHT';
+        btn.textContent = '🌙 Notte (Simulata)';
+      } else if (timeMode === 'NIGHT') {
+        timeMode = 'DAY';
+        btn.textContent = '☀️ Giorno (Simulato)';
+      } else {
+        timeMode = 'AUTO';
+        btn.textContent = isNightNow() ? '🌙 Notte (Auto)' : '☀️ Giorno (Auto)';
+      }
+      relocateDogs(true);
+    }
+
+    // Genera offset leggero per non sovrapporre perfettamente le foto quando sono in gruppo
+    function jitterCoord(coord, spread = 0.00028) {
+      return coord + (Math.random() - 0.5) * spread;
+    }
+
+    // Posiziona i cani (singoli o a gruppi)
+    function relocateDogs(forceAll = false) {
+      const night = isNightNow();
+      const spotPool = night ? NIGHT_HOMES : DAY_SPOTS;
+      const activityPool = night ? NIGHT_ACTIVITIES : DAY_ACTIVITIES;
+
+      // Scegliamo 2-4 spot attivi per creare sia gruppi che cani solitari
+      let activeSpots = [];
+      if (night) {
+        activeSpots = [...NIGHT_HOMES];
+      } else {
+        const shuffled = [...spotPool].sort(() => 0.5 - Math.random());
+        activeSpots = shuffled.slice(0, 4);
+      }
+
+      DOGS.forEach((dog, idx) => {
+        // Se non è forceAll, sposta solo ~40% dei cani per rendere realistico il movimento
+        if (!forceAll && dogStates[dog.id] && Math.random() > 0.4) {
+          return;
+        }
+
+        let chosenSpot;
+        if (night) {
+          // 85% probabilità in una delle due case, 15% passeggiatina notturna vicino casa
+          if (Math.random() < 0.85) {
+            chosenSpot = NIGHT_HOMES[idx % 2 === 0 ? 0 : 1];
+            // Piccola variazione casuale tra le due case
+            if (Math.random() < 0.3) {
+              chosenSpot = NIGHT_HOMES[Math.floor(Math.random() * NIGHT_HOMES.length)];
+            }
+          } else {
+            chosenSpot = DAY_SPOTS[Math.floor(Math.random() * DAY_SPOTS.length)];
+          }
+        } else {
+          // Di giorno alcuni si raggruppano nello stesso spot, altri stanno per conto loro
+          chosenSpot = activeSpots[Math.floor(Math.random() * activeSpots.length)];
+        }
+
+        const lat = jitterCoord(chosenSpot.lat, night ? 0.00018 : 0.00045);
+        const lng = jitterCoord(chosenSpot.lng, night ? 0.00018 : 0.00045);
+        const activity = activityPool[Math.floor(Math.random() * activityPool.length)];
+
+        // Simula che siano lì da un tempo casuale (tra 1 e 48 minuti) al primo caricamento
+        const initialMinutesAgo = forceAll ? Math.floor(Math.random() * 45) + 1 : 0;
+        const arrivedAt = Date.now() - initialMinutesAgo * 60000;
+
+        dogStates[dog.id] = {
+          ...dog,
+          spotName: chosenSpot.name,
+          lat,
+          lng,
+          activity,
+          arrivedAt,
+          energy: Math.floor(Math.random() * 35) + 65
+        };
+
+        updateMarker(dogStates[dog.id]);
+      });
+
+      document.getElementById('statusSummary').textContent = night
+        ? '🌙 Modalità Notte • Quasi tutti a nanna'
+        : '☀️ 7 cani in giro per Verona';
+
+      if (selectedDogId) {
+        openCard(selectedDogId, false);
+      }
+    }
+
+    function updateMarker(state) {
+      const iconHtml = `
+        <div class="dog-marker-wrapper">
+          <div class="dog-avatar-circle" style="border-color: ${state.color}">
+            <img src="${state.img}" alt="${state.name}" onerror="this.src='https://placedog.net/100/100?id=${state.name.length}'" />
+          </div>
+          <div class="dog-pin-tip" style="background: ${state.color}"></div>
+          <div class="dog-name-tag">${state.name}</div>
+        </div>
+      `;
+
+      const customIcon = L.divIcon({
+        html: iconHtml,
+        className: '',
+        iconSize: [54, 66],
+        iconAnchor: [27, 56]
+      });
+
+      if (markers[state.id]) {
+        markers[state.id].setLatLng([state.lat, state.lng]);
+        markers[state.id].setIcon(customIcon);
+      } else {
+        const marker = L.marker([state.lat, state.lng], { icon: customIcon }).addTo(map);
+        marker.on('click', () => openCard(state.id, true));
+        markers[state.id] = marker;
+      }
+    }
+
+    function renderDock() {
+      const dock = document.getElementById('dogsDock');
+      dock.innerHTML = DOGS.map(dog => `
+        <div class="dock-dog-item" id="dock-${dog.id}" onclick="openCard('${dog.id}', true)">
+          <img class="dock-dog-img" src="${dog.img}" alt="${dog.name}" onerror="this.src='https://placedog.net/100/100?id=${dog.name.length}'" />
+          <span class="dock-dog-name">${dog.name}</span>
+        </div>
+      `).join('');
+    }
+
+    function formatDuration(arrivedAt) {
+      const diffMins = Math.max(1, Math.floor((Date.now() - arrivedAt) / 60000));
+      if (diffMins < 60) return `Lì da ${diffMins} min`;
+      const hrs = Math.floor(diffMins / 60);
+      const mins = diffMins % 60;
+      return `Lì da ${hrs}h ${mins}m`;
+    }
+
+    function openCard(dogId, centerMap = true) {
+      selectedDogId = dogId;
+      const state = dogStates[dogId];
+      if (!state) return;
+
+      // Evidenzia nel dock
+      document.querySelectorAll('.dock-dog-item').forEach(el => el.classList.remove('active'));
+      const dockEl = document.getElementById(`dock-${dogId}`);
+      if (dockEl) dockEl.classList.add('active');
+
+      // Trova eventuali altri cani nello stesso luogo (gruppo)
+      const companions = Object.values(dogStates)
+        .filter(d => d.id !== dogId && d.spotName === state.spotName)
+        .map(d => d.name);
+
+      document.getElementById('cardImg').src = state.img;
+      document.getElementById('cardImg').style.borderColor = state.color;
+      document.getElementById('cardName').textContent = state.name;
+      document.getElementById('cardPlace').textContent = `📍 ${state.spotName}`;
+      document.getElementById('cardActivity').textContent = state.activity;
+      document.getElementById('cardDuration').textContent = `⏱️ ${formatDuration(state.arrivedAt)}`;
+      document.getElementById('cardBattery').textContent = `⚡ Energia ${state.energy}%`;
+
+      const groupEl = document.getElementById('cardGroup');
+      if (companions.length > 0) {
+        groupEl.style.display = 'flex';
+        groupEl.textContent = `🐾 In compagnia di: ${companions.join(', ')}`;
+      } else {
+        groupEl.style.display = 'flex';
+        groupEl.textContent = `🐾 È lì da solo in esplorazione`;
+      }
+
+      document.getElementById('dogCard').classList.add('visible');
+
+      if (centerMap) {
+        map.flyTo([state.lat - 0.0012, state.lng], 16, { duration: 0.7 });
+      }
+    }
+
+    function updateCardDuration() {
+      if (!selectedDogId || !dogStates[selectedDogId]) return;
+      document.getElementById('cardDuration').textContent = `⏱️ ${formatDuration(dogStates[selectedDogId].arrivedAt)}`;
+    }
+
+    function closeCard() {
+      selectedDogId = null;
+      document.getElementById('dogCard').classList.remove('visible');
+      document.querySelectorAll('.dock-dog-item').forEach(el => el.classList.remove('active'));
+    }
+
+    window.addEventListener('DOMContentLoaded', initMap);
+  </script>
+</body>
+</html>
