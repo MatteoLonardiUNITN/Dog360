@@ -412,17 +412,46 @@
       { id: 'seina',    name: 'Seina',    img: 'dogs/seina.png',    color: '#6366f1' }
     ];
 
-    // 2. Coordinate corrette dei luoghi a Verona
+    // 2. Coordinate con massima precisione
+    //    (Casalino e Caboto con le cifre decimali esatte fornite dall'utente)
     const LOCATIONS = [
-      { name: "Strada del Casalino 17",            lat: 45.466965, lng: 10.981575, dayWeight: 30, nightWeight: 47, isHome: true },
-      { name: "Via Giovanni Caboto 6",             lat: 45.434200, lng: 10.997800, dayWeight: 30, nightWeight: 47, isHome: true },
-      { name: "Arena di Verona (Piazza Bra)",      lat: 45.438890, lng: 10.994170, dayWeight: 7,  nightWeight: 1,  isHome: false },
-      { name: "Piazza delle Erbe",                 lat: 45.443050, lng: 10.997220, dayWeight: 7,  nightWeight: 1,  isHome: false },
-      { name: "Castelvecchio & Ponte Scaligero",   lat: 45.439700, lng: 10.987700, dayWeight: 6,  nightWeight: 1,  isHome: false },
-      { name: "Ponte Pietra & Lungadige",          lat: 45.447760, lng: 10.999960, dayWeight: 6,  nightWeight: 1,  isHome: false },
-      { name: "Basilica di San Zeno",              lat: 45.442570, lng: 10.979230, dayWeight: 5,  nightWeight: 1,  isHome: false },
-      { name: "Giardino Giusti",                   lat: 45.443690, lng: 11.007320, dayWeight: 4,  nightWeight: 1,  isHome: false },
-      { name: "Piazza dei Signori",                lat: 45.443460, lng: 10.998070, dayWeight: 5,  nightWeight: 0,  isHome: false }
+      { name: "Strada del Casalino 17",
+        lat: 45.46960444214209,
+        lng: 10.987028392867735,
+        dayWeight: 30, nightWeight: 47, isHome: true },
+
+      { name: "Via Giovanni Caboto 6",
+        lat: 45.44590477903698,
+        lng: 10.972412333769888,
+        dayWeight: 30, nightWeight: 47, isHome: true },
+
+      { name: "Arena di Verona (Piazza Bra)",
+        lat: 45.4388927, lng: 10.9945213,
+        dayWeight: 7, nightWeight: 1, isHome: false },
+
+      { name: "Piazza delle Erbe",
+        lat: 45.4430573, lng: 10.9972671,
+        dayWeight: 7, nightWeight: 1, isHome: false },
+
+      { name: "Castelvecchio & Ponte Scaligero",
+        lat: 45.4396952, lng: 10.9876473,
+        dayWeight: 6, nightWeight: 1, isHome: false },
+
+      { name: "Ponte Pietra & Lungadige",
+        lat: 45.4477629, lng: 10.9999341,
+        dayWeight: 6, nightWeight: 1, isHome: false },
+
+      { name: "Basilica di San Zeno",
+        lat: 45.4425604, lng: 10.9791632,
+        dayWeight: 5, nightWeight: 1, isHome: false },
+
+      { name: "Giardino Giusti",
+        lat: 45.4437761, lng: 11.0073324,
+        dayWeight: 4, nightWeight: 1, isHome: false },
+
+      { name: "Piazza dei Signori",
+        lat: 45.4434457, lng: 10.9981592,
+        dayWeight: 5, nightWeight: 0, isHome: false }
     ];
 
     const DAY_ACTIVITIES = [
@@ -454,8 +483,13 @@
 
     let map;
     let dogStates = {};
-    let markers = {};      // maplibregl.Marker objects
+    let markers = {};
     let selectedDogId = null;
+
+    // Parametri della micro-oscillazione per i cani "fermi"
+    const WOBBLE_RADIUS = 0.000045; // ~5 metri: infinitesimamente piccolo
+    const WOBBLE_MIN_SPEED = 0.012;
+    const WOBBLE_MAX_SPEED = 0.028;
 
     function isNightNow() {
       const hour = new Date().getHours();
@@ -474,11 +508,11 @@
       return pool[0];
     }
 
-    function jitterCoord(coord, spread = 0.00022) {
+    function jitterCoord(coord, spread) {
       return coord + (Math.random() - 0.5) * spread;
     }
 
-    // Crea un maplibregl.Marker nativo: gestisce automaticamente zoom/pan/rotazione
+    // Crea un maplibregl.Marker nativo
     function createDogMarker(dog, state) {
       const el = document.createElement('div');
       el.className = 'marker-container';
@@ -506,9 +540,9 @@
       el.appendChild(dot);
       el.appendChild(name);
 
-      el.classList.toggle('moving', state.isMoving);
+      // Importante: la classe "moving" (pallino verde) resta SOLO per i veri spostamenti
+      el.classList.toggle('moving', !!state.isOnJourney);
 
-      // USO DEL MARKER NATIVO: ancoraggio perfetto alla mappa
       const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
         .setLngLat([state.lng, state.lat])
         .addTo(map);
@@ -544,7 +578,6 @@
         initializeDogs();
         createAllDogMarkers();
 
-        // Click sulla mappa (fuori dai cani) => chiude la scheda
         map.on('click', () => {
           closeCard();
         });
@@ -569,17 +602,27 @@
           baseSpot = pickWeightedLocation();
         }
 
-        const startLat = jitterCoord(baseSpot.lat, 0.00024);
-        const startLng = jitterCoord(baseSpot.lng, 0.00024);
+        // Jitter iniziale molto piccolo: ~5m, la micro-oscillazione farà il resto
+        const startLat = jitterCoord(baseSpot.lat, 0.00005);
+        const startLng = jitterCoord(baseSpot.lng, 0.00005);
         const startMoving = Math.random() < (night ? 0.10 : 0.30);
         const initialMinutesAgo = Math.floor(Math.random() * 35) + 1;
 
         const state = {
           ...dog,
-          isMoving: false,
-          spotName: baseSpot.name,
+          // Posizione reale attuale (quella mostrata dal marker)
           lat: startLat,
           lng: startLng,
+          // Ancora attorno a cui oscilla il cane quando è "fermo"
+          anchorLat: startLat,
+          anchorLng: startLng,
+          // Fase e velocità della micro-oscillazione (univoche per cane)
+          wobblePhase: Math.random() * Math.PI * 2,
+          wobbleSpeed: WOBBLE_MIN_SPEED + Math.random() * (WOBBLE_MAX_SPEED - WOBBLE_MIN_SPEED),
+          // Stato di viaggio reale (pallino verde)
+          isMoving: false,
+          isOnJourney: false,
+          spotName: baseSpot.name,
           activity: pickActivity(baseSpot, false),
           sinceTimestamp: Date.now() - initialMinutesAgo * 60000,
           nextDecisionAt: Date.now() + (25 + Math.random() * 60) * 1000
@@ -608,8 +651,8 @@
 
     function startDogJourney(state, midWay = false) {
       const targetLoc = pickWeightedLocation(state.spotName);
-      const targetLat = jitterCoord(targetLoc.lat, 0.00022);
-      const targetLng = jitterCoord(targetLoc.lng, 0.00022);
+      const targetLat = jitterCoord(targetLoc.lat, 0.00005);
+      const targetLng = jitterCoord(targetLoc.lng, 0.00005);
 
       const midLat = (state.lat + targetLat) / 2 + (Math.random() - 0.5) * 0.0016;
       const midLng = (state.lng + targetLng) / 2 + (Math.random() - 0.5) * 0.0016;
@@ -617,6 +660,7 @@
       const durationMs = (55 + Math.random() * 65) * 1000;
       const elapsedOffset = midWay ? durationMs * (0.2 + Math.random() * 0.5) : 0;
 
+      state.isOnJourney = true;
       state.isMoving = true;
       state.startLat = state.lat;
       state.startLng = state.lng;
@@ -639,30 +683,44 @@
       let anyArrived = false;
 
       Object.values(dogStates).forEach(state => {
-        if (!state.isMoving) return;
-
-        const t = Math.min(1, (now - state.moveStartTime) / state.moveDurationMs);
-        const invT = 1 - t;
-
-        state.lat = invT * invT * state.startLat + 2 * invT * t * state.midLat + t * t * state.targetLat;
-        state.lng = invT * invT * state.startLng + 2 * invT * t * state.midLng + t * t * state.targetLng;
-
-        // Aggiorna il marker nativo: lui sa come riposizionarsi
         const marker = markers[state.id];
-        if (marker) marker.setLngLat([state.lng, state.lat]);
 
-        if (t >= 1) {
-          state.isMoving = false;
-          state.spotName = state.targetSpotName;
-          state.lat = state.targetLat;
-          state.lng = state.targetLng;
-          state.sinceTimestamp = now;
-          state.activity = pickActivity(state.targetLocationObj, false);
-          state.nextDecisionAt = now + (35 + Math.random() * 90) * 1000;
-          updateDockBadge(state);
-          if (marker) marker.setLngLat([state.lat, state.lng]);
-          anyArrived = true;
+        // ===== CASO 1: cane in viaggio (movimento vero) =====
+        if (state.isOnJourney) {
+          const t = Math.min(1, (now - state.moveStartTime) / state.moveDurationMs);
+          const invT = 1 - t;
+
+          state.lat = invT * invT * state.startLat + 2 * invT * t * state.midLat + t * t * state.targetLat;
+          state.lng = invT * invT * state.startLng + 2 * invT * t * state.midLng + t * t * state.targetLng;
+
+          if (marker) marker.setLngLat([state.lng, state.lat]);
+
+          if (t >= 1) {
+            state.isOnJourney = false;
+            state.isMoving = false;
+            state.spotName = state.targetSpotName;
+            state.lat = state.targetLat;
+            state.lng = state.targetLng;
+            state.anchorLat = state.targetLat;
+            state.anchorLng = state.targetLng;
+            state.sinceTimestamp = now;
+            state.activity = pickActivity(state.targetLocationObj, false);
+            state.nextDecisionAt = now + (35 + Math.random() * 90) * 1000;
+            updateDockBadge(state);
+            if (marker) marker.setLngLat([state.lat, state.lng]);
+            anyArrived = true;
+          }
+          return;
         }
+
+        // ===== CASO 2: cane "fermo" → micro-oscillazione continua =====
+        // Serve a garantire che il marker venga sempre renderizzato correttamente
+        // senza slittamenti, mantenendolo però visivamente quasi immobile.
+        state.wobblePhase += state.wobbleSpeed;
+        state.lat = state.anchorLat + Math.sin(state.wobblePhase) * WOBBLE_RADIUS;
+        state.lng = state.anchorLng + Math.cos(state.wobblePhase * 1.37) * WOBBLE_RADIUS;
+
+        if (marker) marker.setLngLat([state.lng, state.lat]);
       });
 
       if (anyArrived) {
@@ -677,7 +735,7 @@
       let changed = false;
 
       Object.values(dogStates).forEach(state => {
-        if (!state.isMoving && now >= state.nextDecisionAt) {
+        if (!state.isOnJourney && now >= state.nextDecisionAt) {
           const moveChance = night ? 0.15 : 0.40;
           if (Math.random() < moveChance) {
             startDogJourney(state, false);
@@ -702,20 +760,20 @@
     function updateDockBadge(state) {
       const dockEl = document.getElementById(`dock-${state.id}`);
       if (dockEl) {
-        dockEl.classList.toggle('moving', state.isMoving);
+        dockEl.classList.toggle('moving', !!state.isOnJourney);
       }
 
       const marker = markers[state.id];
       if (marker) {
-        marker.getElement().classList.toggle('moving', state.isMoving);
+        marker.getElement().classList.toggle('moving', !!state.isOnJourney);
       }
     }
 
     function updateSummaryHeader() {
-      const movingCount = Object.values(dogStates).filter(d => d.isMoving).length;
+      const movingCount = Object.values(dogStates).filter(d => d.isOnJourney).length;
       const summaryEl = document.getElementById('statusSummary');
       if (movingCount === 0) {
-        summaryEl.textContent = '7 cani a Verona • Tutti fermi in zona';
+        summaryEl.textContent = '7 cani a Verona • Tutti in zona';
       } else if (movingCount === 1) {
         summaryEl.textContent = '7 cani a Verona • 1 in movimento';
       } else {
@@ -770,7 +828,7 @@
       document.getElementById('cardImg').style.borderColor = state.color;
       document.getElementById('cardName').textContent = state.name;
 
-      if (state.isMoving) {
+      if (state.isOnJourney) {
         document.getElementById('cardPlace').textContent = `🧭 Direzione: ${state.targetSpotName}`;
         document.getElementById('cardStateBadge').textContent = '🟢 In movimento';
       } else {
@@ -779,14 +837,14 @@
       }
 
       document.getElementById('cardActivity').textContent = state.activity;
-      document.getElementById('cardDuration').textContent = `⏱️ ${formatDuration(state.sinceTimestamp, state.isMoving)}`;
+      document.getElementById('cardDuration').textContent = `⏱️ ${formatDuration(state.sinceTimestamp, state.isOnJourney)}`;
 
       const groupEl = document.getElementById('cardGroup');
-      if (state.isMoving) {
+      if (state.isOnJourney) {
         groupEl.textContent = '🐾 Sta camminando lungo il percorso';
       } else {
         const companions = Object.values(dogStates)
-          .filter(d => !d.isMoving && d.id !== dogId && d.spotName === state.spotName)
+          .filter(d => !d.isOnJourney && d.id !== dogId && d.spotName === state.spotName)
           .map(d => d.name);
 
         if (companions.length > 0) {
